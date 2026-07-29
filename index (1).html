@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>인터벌 타이머</title>
+<meta name="theme-color" content="#0b0d10">
+<!-- 홈 화면 설치(PWA) 설정 -->
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="인터벌">
+<link rel="manifest" href='data:application/manifest+json,{"name":"인터벌 타이머","short_name":"인터벌","display":"standalone","background_color":"%230b0d10","theme_color":"%230b0d10","start_url":"."}'>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%230b0d10'/><text x='50' y='68' font-size='52' text-anchor='middle' fill='%23FF4B2E' font-family='sans-serif' font-weight='900'>IT</text></svg>">
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Anton&display=swap');
+* { box-sizing: border-box; margin: 0; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
+html, body { height: 100%; overflow: hidden; }
+body {
+  font-family: 'Pretendard','Apple SD Gothic Neo','Noto Sans KR',sans-serif;
+  color: #F2EFE8; background: #0b0d10;
+}
+.num { font-family: 'Anton', sans-serif; letter-spacing: 0.02em; }
+button { border: none; cursor: pointer; font-family: inherit; }
+button:active { transform: scale(0.96); }
+.screen {
+  position: fixed; inset: 0; max-width: 480px; margin: 0 auto;
+  display: flex; flex-direction: column;
+  padding: max(24px, env(safe-area-inset-top)) 20px max(24px, env(safe-area-inset-bottom));
+  transition: background 0.5s;
+}
+.hidden { display: none !important; }
+/* ── 설정 화면 ── */
+#setup { background: linear-gradient(170deg,#171a1f,#0b0d10); }
+.logo { font-size: 34px; line-height: 1.1; color: #FF4B2E; }
+.sub { font-size: 13px; opacity: 0.55; margin-top: 4px; }
+.fields { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 10px; }
+.field {
+  display: flex; align-items: center; justify-content: space-between;
+  background: rgba(255,255,255,0.05); border-radius: 16px; padding: 12px 16px;
+}
+.field .label { font-size: 13px; opacity: 0.6; }
+.field .val { font-size: 30px; }
+.field .unit { font-size: 14px; margin-left: 4px; opacity: 0.5; font-family: 'Pretendard','Apple SD Gothic Neo',sans-serif; }
+.btns { display: flex; gap: 8px; }
+.adj {
+  width: 48px; height: 48px; border-radius: 14px;
+  background: rgba(255,255,255,0.08); color: #F2EFE8; font-size: 24px;
+}
+.total { text-align: center; font-size: 13px; opacity: 0.5; margin: 14px 0 10px; }
+.start-btn { width: 100%; padding: 18px 0; border-radius: 18px; background: #FF4B2E; color: #fff; font-size: 24px; }
+/* ── 타이머 화면 ── */
+.seg-bar { display: flex; gap: 4px; margin-bottom: 20px; }
+.seg { flex: 1; height: 6px; border-radius: 3px; background: rgba(255,255,255,0.15); transition: background 0.3s; }
+.topline { display: flex; justify-content: space-between; font-size: 14px; opacity: 0.7; }
+.center { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+#phaseLabel { font-size: 30px; margin-bottom: 4px; }
+#clock { font-size: min(46vw, 200px); line-height: 1; transition: color 0.2s; }
+#doneMsg { margin-top: 12px; opacity: 0.65; font-size: 15px; }
+.prog-wrap { height: 8px; border-radius: 4px; background: rgba(255,255,255,0.12); overflow: hidden; margin-bottom: 20px; }
+#prog { height: 100%; width: 0%; background: #E8A13C; transition: width 0.25s linear; }
+.controls { display: flex; gap: 10px; }
+.ctl { padding: 16px 0; border-radius: 16px; font-size: 16px; background: rgba(255,255,255,0.1); color: #F2EFE8; flex: 1; }
+.ctl.main { flex: 2; font-size: 20px; color: #0b0d10; }
+.pulse { animation: pulse 1.2s infinite; }
+@keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.55; } }
+@media (prefers-reduced-motion: reduce) { .pulse { animation: none; } }
+</style>
+</head>
+<body>
+
+<!-- ═══════ 설정 화면 ═══════ -->
+<div id="setup" class="screen">
+  <div>
+    <div class="logo num">INTERVAL</div>
+    <div class="sub">운동 · 휴식 반복 타이머</div>
+  </div>
+  <div class="fields" id="fields"></div>
+  <div class="total" id="totalTime"></div>
+  <button class="start-btn num" onclick="startTimer()">시작</button>
+</div>
+
+<!-- ═══════ 타이머 화면 ═══════ -->
+<div id="run" class="screen hidden">
+  <div class="seg-bar" id="segBar"></div>
+  <div class="topline">
+    <span id="roundLabel"></span>
+    <span id="pauseLabel" class="pulse hidden">일시정지</span>
+  </div>
+  <div class="center">
+    <div id="phaseLabel" class="num"></div>
+    <div id="clock" class="num"></div>
+    <div id="doneMsg" class="hidden"></div>
+  </div>
+  <div class="prog-wrap" id="progWrap"><div id="prog"></div></div>
+  <div class="controls">
+    <button class="ctl" id="quitBtn" onclick="quitTimer()">종료</button>
+    <button class="ctl main num" id="mainBtn" onclick="mainAction()">일시정지</button>
+    <button class="ctl" id="skipBtn" onclick="skipPhase()">건너뛰기</button>
+  </div>
+</div>
+
+<script>
+// ───────── 설정값 ─────────
+const cfg = { work: 30, rest: 15, rounds: 8, prep: 10 };
+const FIELDS = [
+  { key: 'work',   label: '운동',   unit: '초', step: 5, min: 5, max: 600, color: '#FF4B2E' },
+  { key: 'rest',   label: '휴식',   unit: '초', step: 5, min: 0, max: 600, color: '#37B6D9' },
+  { key: 'rounds', label: '라운드', unit: '회', step: 1, min: 1, max: 50,  color: '#F2EFE8' },
+  { key: 'prep',   label: '준비',   unit: '초', step: 5, min: 0, max: 60,  color: '#E8A13C' },
+];
+const PHASE = {
+  prep: { label: '준비', bg: 'linear-gradient(160deg,#2b2313,#0f0d08)', accent: '#E8A13C' },
+  work: { label: '운동', bg: 'linear-gradient(160deg,#3a120c,#140705)', accent: '#FF4B2E' },
+  rest: { label: '휴식', bg: 'linear-gradient(160deg,#0b2530,#050f14)', accent: '#37B6D9' },
+  done: { label: '완료', bg: 'linear-gradient(160deg,#122b18,#060f09)', accent: '#4CD97B' },
+};
+
+const fmt = s => { const m = Math.floor(s/60), r = s%60; return m > 0 ? m + ':' + String(r).padStart(2,'0') : String(r); };
+const fmtTotal = s => Math.floor(s/60) + '분' + (s%60 ? ' ' + s%60 + '초' : '');
+const $ = id => document.getElementById(id);
+
+// ───────── 설정 화면 렌더 ─────────
+function renderFields() {
+  $('fields').innerHTML = FIELDS.map(f => `
+    <div class="field">
+      <div>
+        <div class="label">${f.label}</div>
+        <div class="val num" style="color:${f.color}">
+          <span id="val-${f.key}">${f.key === 'rounds' ? cfg[f.key] : fmt(cfg[f.key])}</span><span class="unit">${f.unit}</span>
+        </div>
+      </div>
+      <div class="btns">
+        <button class="adj" onclick="adj('${f.key}', -1)">−</button>
+        <button class="adj" onclick="adj('${f.key}', 1)">＋</button>
+      </div>
+    </div>`).join('');
+  updateTotal();
+}
+function adj(key, dir) {
+  const f = FIELDS.find(x => x.key === key);
+  cfg[key] = Math.min(f.max, Math.max(f.min, cfg[key] + dir * f.step));
+  $('val-' + key).textContent = key === 'rounds' ? cfg[key] : fmt(cfg[key]);
+  updateTotal();
+}
+function updateTotal() {
+  const t = cfg.prep + cfg.rounds * cfg.work + Math.max(0, cfg.rounds - 1) * cfg.rest;
+  $('totalTime').textContent = '총 소요 시간 약 ' + fmtTotal(t);
+}
+
+// ───────── 사운드 (Web Audio) ─────────
+let actx = null;
+function ensureCtx() {
+  if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)();
+  if (actx.state === 'suspended') actx.resume();
+  return actx;
+}
+function tone(freq, dur, when = 0, vol = 0.22, type = 'square') {
+  const ctx = ensureCtx(), t0 = ctx.currentTime + when;
+  const osc = ctx.createOscillator(), g = ctx.createGain();
+  osc.type = type; osc.frequency.value = freq;
+  g.gain.setValueAtTime(0.0001, t0);
+  g.gain.exponentialRampToValueAtTime(vol, t0 + 0.01);
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  osc.connect(g).connect(ctx.destination);
+  osc.start(t0); osc.stop(t0 + dur + 0.05);
+}
+// ───────── 진동 ─────────
+function vib(pattern) {
+  if (navigator.vibrate) { try { navigator.vibrate(pattern); } catch (e) {} }
+}
+
+const snd = {
+  tick: () => { tone(880, 0.12); vib(60); },                                                       // 3-2-1 짧은 진동
+  workStart: () => { tone(1320, 0.16); tone(1320, 0.16, 0.2); tone(1760, 0.35, 0.4); vib([150, 80, 150, 80, 350]); }, // 운동 시작: 두 번 끊고 길게
+  restStart: () => { tone(660, 0.4, 0, 0.2, 'sine'); tone(520, 0.5, 0.35, 0.2, 'sine'); vib([400]); },               // 휴식 시작: 한 번 길게
+  finish: () => { [0, 0.18, 0.36, 0.54].forEach((d, i) => tone(1046 + i * 140, 0.3, d)); vib([200, 100, 200, 100, 600]); }, // 완료
+};
+
+// ───────── Wake Lock (화면 꺼짐 방지) ─────────
+let wakeLock = null;
+async function requestWakeLock() {
+  try {
+    if ('wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen');
+  } catch (e) { /* 미지원 브라우저는 무시 */ }
+}
+function releaseWakeLock() {
+  if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
+}
+// 앱 전환 후 돌아오면 wake lock 재요청
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && running && !paused) requestWakeLock();
+});
+
+// ───────── 타이머 상태 ─────────
+let phase = 'prep', round = 1, remaining = 0, endAt = 0;
+let running = false, paused = false, rafId = null, lastBeep = '';
+
+function setEnd(secs) { endAt = Date.now() + secs * 1000; remaining = secs; }
+
+function startTimer() {
+  ensureCtx(); // 사용자 제스처로 오디오 잠금 해제
+  requestWakeLock();
+  round = 1; paused = false; running = true; lastBeep = '';
+  if (cfg.prep > 0) { phase = 'prep'; setEnd(cfg.prep); }
+  else { phase = 'work'; setEnd(cfg.work); snd.workStart(); }
+  $('setup').classList.add('hidden');
+  $('run').classList.remove('hidden');
+  buildSegs(); render(); loop();
+}
+
+function loop() {
+  if (!running || paused || phase === 'done') return;
+  const left = Math.max(0, Math.ceil((endAt - Date.now()) / 1000));
+  if (left !== remaining) { remaining = left; render(); }
+  const beepKey = phase + '-' + round + '-' + left;
+  if (left <= 3 && left >= 1 && lastBeep !== beepKey) { lastBeep = beepKey; snd.tick(); }
+  if (left <= 0) { nextPhase(); if (phase !== 'done') { render(); rafId = requestAnimationFrame(loop); } else render(); return; }
+  updateProg();
+  rafId = requestAnimationFrame(loop);
+}
+
+function nextPhase() {
+  if (phase === 'prep') {
+    phase = 'work'; setEnd(cfg.work); snd.workStart();
+  } else if (phase === 'work') {
+    if (round >= cfg.rounds) {
+      phase = 'done'; snd.finish(); releaseWakeLock();
+    } else if (cfg.rest === 0) {
+      round++; phase = 'work'; setEnd(cfg.work); snd.workStart();
+    } else {
+      phase = 'rest'; setEnd(cfg.rest); snd.restStart();
+    }
+  } else if (phase === 'rest') {
+    round++; phase = 'work'; setEnd(cfg.work); snd.workStart();
+  }
+}
+
+// ───────── 조작 ─────────
+function mainAction() {
+  if (phase === 'done') { startTimer(); return; }
+  if (paused) { endAt = Date.now() + remaining * 1000; paused = false; requestWakeLock(); loop(); }
+  else { paused = true; cancelAnimationFrame(rafId); }
+  render();
+}
+function skipPhase() { if (phase !== 'done') { nextPhase(); render(); } }
+function quitTimer() {
+  running = false; paused = false; cancelAnimationFrame(rafId); releaseWakeLock();
+  $('run').classList.add('hidden');
+  $('setup').classList.remove('hidden');
+}
+
+// ───────── 렌더 ─────────
+function buildSegs() {
+  $('segBar').innerHTML = Array.from({ length: cfg.rounds }, () => '<div class="seg"></div>').join('');
+}
+function updateProg() {
+  const total = phase === 'prep' ? cfg.prep : phase === 'work' ? cfg.work : cfg.rest;
+  $('prog').style.width = (total > 0 ? (1 - remaining / total) * 100 : 100) + '%';
+}
+function render() {
+  const P = PHASE[phase];
+  $('run').style.background = P.bg;
+  $('phaseLabel').textContent = P.label;
+  $('phaseLabel').style.color = P.accent;
+  $('prog').style.background = P.accent;
+  $('roundLabel').textContent = '라운드 ' + (phase === 'done' ? cfg.rounds : round) + ' / ' + cfg.rounds;
+  $('pauseLabel').classList.toggle('hidden', !paused);
+
+  const doneRounds = phase === 'done' ? cfg.rounds : round - (phase === 'prep' ? 1 : 0);
+  [...$('segBar').children].forEach((el, i) => {
+    el.style.background = i < doneRounds ? P.accent : 'rgba(255,255,255,0.15)';
+  });
+
+  if (phase === 'done') {
+    $('clock').textContent = '완료!';
+    $('clock').style.color = P.accent;
+    $('clock').style.fontSize = 'min(30vw, 120px)';
+    const t = cfg.prep + cfg.rounds * cfg.work + Math.max(0, cfg.rounds - 1) * cfg.rest;
+    $('doneMsg').textContent = cfg.rounds + '라운드 · ' + fmtTotal(t) + ' 수고하셨습니다';
+    $('doneMsg').classList.remove('hidden');
+    $('progWrap').classList.add('hidden');
+    $('skipBtn').classList.add('hidden');
+    $('quitBtn').textContent = '돌아가기';
+    $('mainBtn').textContent = '다시 시작';
+    $('mainBtn').style.background = P.accent;
+  } else {
+    $('clock').textContent = fmt(remaining);
+    $('clock').style.fontSize = 'min(46vw, 200px)';
+    $('clock').style.color = remaining <= 3 ? P.accent : '#F2EFE8';
+    $('doneMsg').classList.add('hidden');
+    $('progWrap').classList.remove('hidden');
+    $('skipBtn').classList.remove('hidden');
+    $('quitBtn').textContent = '종료';
+    $('mainBtn').textContent = paused ? '재개' : '일시정지';
+    $('mainBtn').style.background = P.accent;
+    updateProg();
+  }
+}
+
+renderFields();
+
+// ───────── 오프라인 지원 (서비스 워커 등록) ─────────
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  });
+}
+</script>
+</body>
+</html>
